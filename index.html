@@ -877,7 +877,8 @@
             <span class="font-normal text-[11px] text-slate-500">홈 D-day에 표시되고 마감 알림을 받아요</span>
           </label>
           <label class="block text-xs font-bold text-slate-600 mb-1.5">형광펜 색상</label>
-          <div class="flex items-center gap-2 flex-wrap mb-2" id="colorPaletteContainer"></div>
+          <div class="flex items-center gap-2 flex-wrap mb-1" id="colorPaletteContainer"></div>
+          <p id="colorNameCaption" class="text-[11px] font-semibold text-slate-500 mb-2 min-h-[1em]"></p>
           <input type="hidden" id="schedColorInput" value="#fde047">
         </div>
 
@@ -1244,6 +1245,37 @@
             <button onclick="undoLastImport()" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 transition flex-shrink-0">되돌리기</button>
           </div>
         </div>
+      </div>
+
+      <div class="space-y-2 border-t border-slate-200 pt-4">
+        <h4 class="text-xs font-bold text-slate-700">③ 자동 보존 (이 기기)</h4>
+        <p class="text-[11px] text-slate-500 leading-relaxed">앱을 쓰는 동안 데이터가 바뀌면 알아서 사본을 보관해요. 최근 30개와, 최근 45일은 하루에 하나씩 남겨요. 실수로 지우거나 바뀌었을 때 여기서 복원하세요. 복원은 ②와 같은 미리보기를 거치고, 복원 직전 상태는 자동으로 임시 보관돼요.</p>
+        <button onclick="snapshotNowManual()" class="px-3 py-2 text-xs font-semibold rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition"><i class="fa-regular fa-bookmark mr-1"></i> 지금 보존</button>
+        <div id="snapList" class="space-y-1.5 text-[11px]"></div>
+      </div>
+
+      <div class="space-y-2 border-t border-slate-200 pt-4">
+        <h4 class="text-xs font-bold text-slate-700">④ 매일 PC에 자동 다운로드</h4>
+        <p class="text-[11px] text-slate-500 leading-relaxed">앱을 열면 하루 첫 1회, 오늘 날짜의 백업 파일(사진 포함)이 자동으로 내려받아져요. Chrome·Edge에서는 폴더를 정해 두면 그 폴더에 조용히 저장돼요. 앱을 열지 않은 날에는 만들어지지 않아요.</p>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer"><input type="checkbox" id="dailyDlToggle" onchange="toggleDailyDl(this.checked)" class="rounded"> 매일 자동 다운로드</label>
+        <div class="flex flex-wrap gap-2">
+          <button id="dailyDlFolderBtn" onclick="pickBackupFolder()" class="hidden px-3 py-2 text-xs font-semibold rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition"><i class="fa-regular fa-folder mr-1"></i> 폴더 정하기</button>
+          <button id="dailyDlRegrantBtn" onclick="regrantBackupFolder()" class="hidden px-3 py-2 text-xs font-semibold rounded-xl bg-amber-100 text-amber-800 hover:bg-amber-200 transition">폴더 권한 다시 허용</button>
+          <button onclick="runDailyDownload(true)" class="px-3 py-2 text-xs font-semibold rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition"><i class="fa-solid fa-download mr-1"></i> 지금 받기</button>
+        </div>
+        <p id="dailyDlStatus" class="text-[11px] text-slate-500 leading-relaxed"></p>
+      </div>
+
+      <div class="space-y-2 border-t border-slate-200 pt-4">
+        <h4 class="text-xs font-bold text-slate-700">⑤ Supabase 클라우드 백업 <span class="font-normal text-slate-400">(실시간 동기화와 별도 보관)</span></h4>
+        <p class="text-[11px] text-slate-500 leading-relaxed">로그인한 상태에서 하루 한 번 자동으로, 동기화 데이터와는 따로 백업 파일을 Supabase에 보관해요. 최근 30개만 남기고 오래된 것은 지워요. 사진은 별도 저장소에 있어서 글 데이터만 담겨요. 처음 한 번 Supabase에서 <b>supabase_update_backups.sql</b>을 실행해야 해요.</p>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer"><input type="checkbox" id="cloudBkToggle" onchange="toggleCloudBackup(this.checked)" class="rounded" checked> 매일 자동 백업</label>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="cloudBackupNow(true)" class="px-3 py-2 text-xs font-semibold rounded-xl bg-slate-800 text-white hover:bg-slate-700 transition"><i class="fa-solid fa-cloud-arrow-up mr-1"></i> 지금 클라우드에 백업</button>
+          <button onclick="renderCloudBackupList()" class="px-3 py-2 text-xs font-semibold rounded-xl bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition">목록 새로고침</button>
+        </div>
+        <p id="cloudBkStatus" class="text-[11px] text-slate-500"></p>
+        <div id="cloudBkList" class="space-y-1.5 text-[11px]"></div>
       </div>
     </div>
   </div>
@@ -1824,6 +1856,16 @@
       return Array.isArray(p) && p.length ? p : pastelColors.map(c => c.hex);
     }
     function savePalette(p) { state.settings.palette = p; saveLocalStorage(); }
+    // 색상에 이름 붙이기 (예: 노랑 = 실험, 파랑 = 미팅) — 이름은 이 기기의 설정에 저장돼요
+    const getColorName = hex => ((state.settings.paletteNames || {})[hex] || '');
+    function setColorName(hex, name) {
+      name = String(name || '').trim().slice(0, 12);
+      const names = { ...(state.settings.paletteNames || {}) };
+      if (name) names[hex] = name; else delete names[hex];
+      state.settings.paletteNames = names; saveLocalStorage();
+      if (document.getElementById('schedColorInput').value === hex) selectColor(hex);
+      document.querySelectorAll('.color-swatch-btn').forEach(b => { if (b.dataset.hex === hex) b.title = name || hex; });
+    }
     function addPaletteColor(hex) {
       hex = String(hex || '').toLowerCase();
       if (!/^#[0-9a-f]{6}$/.test(hex)) return;
@@ -1854,6 +1896,7 @@
         btn.type = 'button';
         btn.className = 'w-7 h-7 rounded-full border-2 border-white shadow-sm transition transform hover:scale-110 color-swatch-btn';
         btn.style.backgroundColor = hex;
+        btn.title = getColorName(hex) || hex;
         btn.onclick = () => selectColor(hex);
         btn.dataset.hex = hex;
         wrap.appendChild(btn);
@@ -1883,11 +1926,29 @@
       edit.onclick = () => { colorEditMode = !colorEditMode; renderColorPalette(); };
       container.appendChild(edit);
 
+      if (colorEditMode) {                                                    // 편집 중에는 색마다 이름 입력칸을 보여줌
+        const rows = document.createElement('div');
+        rows.className = 'basis-full grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1';
+        palette.forEach(hex => {
+          const row = document.createElement('label');
+          row.className = 'flex items-center gap-1.5';
+          row.innerHTML = '<span class="w-4 h-4 rounded-full border border-white shadow-sm flex-shrink-0"></span><input type="text" maxlength="12" autocomplete="off" placeholder="이름 (예: 실험)" class="flex-1 min-w-0 border border-slate-200 rounded-lg px-2 py-1 text-[11px] bg-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-slate-300">';
+          row.firstChild.style.backgroundColor = hex;
+          const inp = row.querySelector('input');
+          inp.value = getColorName(hex);
+          inp.onchange = () => setColorName(hex, inp.value);
+          inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setColorName(hex, inp.value); inp.blur(); } };
+          rows.appendChild(row);
+        });
+        container.appendChild(rows);
+      }
+
       selectColor(document.getElementById('schedColorInput').value);
     }
 
     function selectColor(hex) {
       document.getElementById('schedColorInput').value = hex;
+      { const cap = document.getElementById('colorNameCaption'); if (cap) cap.textContent = getColorName(hex) ? `선택한 색: ${getColorName(hex)}` : ''; }
       document.querySelectorAll('.color-swatch-btn').forEach(btn => {
         if (btn.dataset.hex === hex) btn.classList.add('ring-2', 'ring-slate-700');
         else btn.classList.remove('ring-2', 'ring-slate-700');
@@ -2665,7 +2726,7 @@
         if (dest === list && now.every((c, i) => c === before[i])) return;
         [...new Set([list, dest])].forEach(l => [...l.children].filter(c => c.dataset.protoId).forEach((c, i) => {
           const p = state.protocols.find(x => x.id === c.dataset.protoId);
-          if (p) { p.ord = i; p.category = l.dataset.colId; }
+          if (p) { p.ord = i; if (l.dataset.colId !== '__orphan__') p.category = l.dataset.colId; }
         }));
         saveLocalStorage(); renderAll(); return;
       }
@@ -3445,6 +3506,12 @@
 
     function renderCategoryFilterTags() { /* 보드 화면으로 대체됨 */ }
 
+    const protocolCardHtml = p => `<div data-proto-id="${p.id}" onclick="openProtocolDetailModal('${p.id}')" class="bg-white border border-slate-200 rounded-xl px-2.5 py-2.5 shadow-2xs text-xs font-semibold text-slate-800 flex items-start gap-1.5 cursor-pointer hover:shadow-md transition">
+              <span onpointerdown="startReorder(event, this, 'proto')" onclick="event.stopPropagation()" title="끌어서 순서·카테고리 바꾸기" class="text-slate-300 hover:text-slate-500 cursor-grab select-none flex-shrink-0" style="touch-action:none;min-width:12px;min-height:18px;display:inline-flex;align-items:center;justify-content:center"><i class="fa-solid fa-grip-vertical text-[10px]"></i></span>
+              <span onclick="event.stopPropagation(); pickProtocolIcon('${p.id}', this)" title="아이콘 바꾸기" style="min-width:16px;min-height:18px;display:inline-flex;align-items:center;justify-content:center" class="flex-shrink-0 text-sm leading-snug cursor-pointer select-none hover:opacity-70 transition">${p.icon ? escapeHtml(p.icon) : '<i class="fa-regular fa-face-smile text-slate-300 text-xs"></i>'}</span>
+              <span class="break-words min-w-0 flex-1 leading-snug">${escapeHtml(p.title)}</span>
+            </div>`;
+
     function protocolColumnHtml(cat) {
       const key = catKey(cat);
       const cards = state.protocols.filter(p => p.category === key).sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9));
@@ -3459,11 +3526,7 @@
             <button data-cat="${escapeHtml(key)}" onclick="openCategoryEditModal(this.dataset.cat)" title="카테고리 수정·삭제" class="text-slate-400 hover:text-slate-700 p-1 rounded-md hover:bg-white/60 transition"><i class="fa-solid fa-ellipsis"></i></button>
           </div>
           <div data-col-id="${escapeHtml(key)}" class="space-y-2 min-h-[6px]">
-            ${cards.map(p => `<div data-proto-id="${p.id}" onclick="openProtocolDetailModal('${p.id}')" class="bg-white border border-slate-200 rounded-xl px-2.5 py-2.5 shadow-2xs text-xs font-semibold text-slate-800 flex items-start gap-1.5 cursor-pointer hover:shadow-md transition">
-              <span onpointerdown="startReorder(event, this, 'proto')" onclick="event.stopPropagation()" title="끌어서 순서·카테고리 바꾸기" class="text-slate-300 hover:text-slate-500 cursor-grab select-none flex-shrink-0" style="touch-action:none;min-width:12px;min-height:18px;display:inline-flex;align-items:center;justify-content:center"><i class="fa-solid fa-grip-vertical text-[10px]"></i></span>
-              <span onclick="event.stopPropagation(); pickProtocolIcon('${p.id}', this)" title="아이콘 바꾸기" style="min-width:16px;min-height:18px;display:inline-flex;align-items:center;justify-content:center" class="flex-shrink-0 text-sm leading-snug cursor-pointer select-none hover:opacity-70 transition">${p.icon ? escapeHtml(p.icon) : '<i class="fa-regular fa-face-smile text-slate-300 text-xs"></i>'}</span>
-              <span class="break-words min-w-0 flex-1 leading-snug">${escapeHtml(p.title)}</span>
-            </div>`).join('')}
+            ${cards.map(protocolCardHtml).join('')}
           </div>
           <button data-cat="${escapeHtml(key)}" onclick="openProtocolModal(null, this.dataset.cat)" class="mt-2 w-full text-left text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-white/70 rounded-lg px-2.5 py-2 transition">+ 새 페이지</button>
         </div>`;
@@ -3513,10 +3576,37 @@
           </div>`;
         root.appendChild(sec);
       });
+      const known = new Set(state.categories.map(catKey));                     // 카테고리 정보가 없어서 어느 열에도 못 들어간 프로토콜도 절대 숨기지 않고 모아서 보여줌
+      const orphans = state.protocols.filter(p => !known.has(p.category)).sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9));
+      if (orphans.length) {
+        const names = [...new Set(orphans.map(p => p.category).filter(Boolean))];
+        const sec = document.createElement('div');
+        sec.className = 'space-y-3';
+        sec.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-base font-black text-amber-700 min-w-0 break-words">⚠ 카테고리가 없는 프로토콜 <span class="text-xs font-semibold text-amber-500 ml-1">${orphans.length}</span></h4>
+            <button onclick="createMissingCategories()" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 px-3 py-1.5 rounded-lg font-bold transition">${names.length ? `이 카테고리 ${names.length}개 만들기` : '"General" 카테고리로 모으기'}</button>
+          </div>
+          <p class="text-[11px] text-amber-700/80 leading-relaxed">삭제된 게 아니에요. 소속 카테고리 정보가 없어서 여기에 모아 보여드려요. 위 버튼으로 카테고리를 만들거나, 카드를 끌어서 원하는 카테고리로 옮길 수 있어요.${names.length ? `<br>필요한 카테고리: ${names.map(escapeHtml).join(', ')}` : ''}</p>
+          <div class="flex gap-3 overflow-x-auto pb-3 items-start">
+            <div data-col-box class="w-[260px] flex-shrink-0 rounded-2xl p-2.5 bg-amber-50 border border-amber-200">
+              <div data-col-id="__orphan__" class="space-y-2 min-h-[6px]">${orphans.map(protocolCardHtml).join('')}</div>
+            </div>
+          </div>`;
+        root.appendChild(sec);
+      }
       root.querySelectorAll('[data-board-scroll]').forEach(el => { if (keepLeft[el.dataset.boardScroll]) el.scrollLeft = keepLeft[el.dataset.boardScroll]; });
       root.style.minHeight = '';
       if (mainEl) mainEl.scrollTop = keepTop;
       if (window.scrollY !== keepY) window.scrollTo(0, keepY);
+    }
+
+    // 카테고리가 없는 프로토콜의 카테고리를 같은 이름으로 만들어 줌 (이름이 비어 있으면 General)
+    function createMissingCategories() {
+      const known = new Set(state.categories.map(catKey));
+      state.protocols.forEach(p => { if (!p.category) p.category = 'General'; });
+      [...new Set(state.protocols.map(p => p.category))].filter(k => !known.has(k)).forEach(k => state.categories.push({ name: k, color: '#bae1ff' }));
+      saveLocalStorage(); renderAll();
     }
 
     // ── 카테고리(열) 만들기·수정·삭제 ──
@@ -5181,16 +5271,40 @@
     }
 
     // ===================== 당일 인쇄 =====================
+    // 일정 인쇄 창의 프로토콜: 줄줄이 나열하지 않고 '보드 › 카테고리'별로 접어 두고, 카테고리 단위로 한 번에 또는 하나씩 고름
+    function renderPrintProtocolGroups() {
+      const list = document.getElementById('printProtocolList'), byOrd = (a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9), groups = [];
+      getBoards().forEach(b => boardCats(b).forEach(c => { const ps = state.protocols.filter(p => p.category === catKey(c)).sort(byOrd); if (ps.length) groups.push({ label: `${b} › ${c.name}`, ps }); }));
+      const known = new Set(state.categories.map(catKey)), orphans = state.protocols.filter(p => !known.has(p.category));
+      if (orphans.length) groups.push({ label: '카테고리 없음', ps: orphans });
+      list.innerHTML = groups.length ? groups.map(g => `
+        <details class="print-cat-group border border-slate-200 rounded-lg bg-white">
+          <summary class="flex items-center gap-2 px-2.5 py-1.5 cursor-pointer select-none text-xs font-bold text-slate-700">
+            <input type="checkbox" class="print-cat rounded" title="이 카테고리 전체 선택" onclick="event.stopPropagation()" onchange="togglePrintCategory(this)">
+            <span class="truncate flex-1">${escapeHtml(g.label)}</span><span class="print-cat-count text-[10px] font-semibold text-slate-400">0/${g.ps.length}</span>
+          </summary>
+          <div class="px-3 pb-2 space-y-1">${g.ps.map(p => `
+            <label class="flex items-center gap-2 cursor-pointer text-xs font-normal">
+              <input type="checkbox" value="${p.id}" class="print-proto rounded" onchange="syncPrintCategory(this)">
+              <span class="truncate">${p.icon ? escapeHtml(p.icon) + ' ' : ''}${escapeHtml(p.title)}</span>
+            </label>`).join('')}</div>
+        </details>`).join('') : '<p class="text-slate-400">등록된 프로토콜이 없어요.</p>';
+    }
+    function syncPrintCategory(cb) {
+      const g = cb.closest('.print-cat-group'), all = [...g.querySelectorAll('.print-proto')], n = all.filter(c => c.checked).length, head = g.querySelector('.print-cat');
+      head.checked = n === all.length; head.indeterminate = n > 0 && n < all.length;
+      g.querySelector('.print-cat-count').textContent = `${n}/${all.length}`;
+      if (n > 0) g.open = true;
+    }
+    function togglePrintCategory(head) {
+      const g = head.closest('.print-cat-group');
+      g.querySelectorAll('.print-proto').forEach(c => { c.checked = head.checked; });
+      head.indeterminate = false; syncPrintCategory(g.querySelector('.print-proto'));
+      if (head.checked) g.open = true;
+    }
     function openPrintModal(dateStr) {
       document.getElementById('printDateInput').value = dateStr || formatDateString(new Date());
-      const list = document.getElementById('printProtocolList');
-      list.innerHTML = state.protocols.length
-        ? state.protocols.map(p => `
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" value="${p.id}" class="print-proto rounded">
-              <span class="truncate"><span class="text-slate-400">[${escapeHtml(catName(p.category))}]</span> ${escapeHtml(p.title)}</span>
-            </label>`).join('')
-        : '<p class="text-slate-400">등록된 프로토콜이 없어요.</p>';
+      renderPrintProtocolGroups();
       const fontSel = document.getElementById('printFontSelect');
       if (!fontSel.options.length) fontSel.innerHTML = PRINT_FONTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
       fontSel.value = pickPrintFont(state.settings.printFontId).id;
@@ -5258,7 +5372,10 @@
           return ps.length ? `<div class="pl-3 mt-1"><div class="text-[11px] font-bold text-slate-500">${escapeHtml(c.name)}</div>${ps.map(p => `<label class="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" class="pp-proto rounded" value="${p.id}" ${pre.has(p.id) ? 'checked' : ''}><span class="truncate">${p.icon ? escapeHtml(p.icon) + ' ' : ''}${escapeHtml(p.title)}</span></label>`).join('')}</div>` : '';
         }).join('');
         return cats ? `<div class="mb-2"><div class="text-xs font-black text-slate-700">${escapeHtml(b)}</div>${cats}</div>` : '';
-      }).join('') || '<p class="text-slate-400 px-1 py-1">프로토콜이 없어요.</p>';
+      }).join('') + (() => {
+        const known = new Set(state.categories.map(catKey)), o = state.protocols.filter(p => !known.has(p.category));
+        return o.length ? `<div class="mb-2"><div class="text-xs font-black text-amber-700">카테고리 없음</div><div class="pl-3 mt-1">${o.map(p => `<label class="flex items-center gap-2 py-0.5 cursor-pointer"><input type="checkbox" class="pp-proto rounded" value="${p.id}" ${pre.has(p.id) ? 'checked' : ''}><span class="truncate">${p.icon ? escapeHtml(p.icon) + ' ' : ''}${escapeHtml(p.title)}</span></label>`).join('')}</div></div>` : '';
+      })() || '<p class="text-slate-400 px-1 py-1">프로토콜이 없어요.</p>';
       const fs = document.getElementById('ppFont');
       if (!fs.options.length) fs.innerHTML = PRINT_FONTS.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
       fs.value = pickPrintFont(state.settings.printFontId).id;
@@ -6188,9 +6305,207 @@
       const shareBtn = document.getElementById('backupShareBtn');
       if (shareBtn) shareBtn.classList.toggle('hidden', !canShareBackupFile());
     }
+    // ===================== 자동 보존 · 매일 PC 다운로드 · Supabase 클라우드 백업 =====================
+    // 이 기능들은 지금 데이터를 '읽기만 해서' 복사본을 만들어 둬요. 일정·프로토콜 데이터와 실시간 동기화는 건드리지 않고,
+    // 복원할 때는 기존 '백업 불러오기'(미리보기 → 합치기/덮어쓰기, 직전 상태 자동 보관·되돌리기)를 그대로 거쳐요.
+    const todayStr = () => formatDateString(new Date());
+    const hashStr = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return h + ':' + str.length; };
+    const bkGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } };
+    const bkSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+
+    // ── 백업 미리보기 (파일 대신 문자열로: 자동 보존본·클라우드 백업 복원에 사용) ──
+    async function previewBackupText(text, label) {
+      cancelBackupImport();
+      const parsed = parseBackupText(text);
+      if (parsed.error) { showBackupMessage(parsed.error, true); return; }
+      pendingBackup = parsed;
+      const info = document.getElementById('backupPreviewInfo');
+      info.replaceChildren();
+      const add = (k, v) => { const row = document.createElement('div'), b = document.createElement('b'); b.textContent = k + ' '; row.appendChild(b); row.appendChild(document.createTextNode(v)); info.appendChild(row); };
+      add('불러올 백업', label);
+      const when = new Date(parsed.exportedAt);
+      if (parsed.exportedAt && !isNaN(when)) add('백업한 시각', when.toLocaleString('ko-KR'));
+      add('백업 안의 데이터', backupCountsText(parsed.data));
+      add('지금 이 기기', backupCountsText(currentBackupData()));
+      if (parsed.skipped > 0) add('제외된 항목', `${parsed.skipped}개 (형식이 맞지 않거나 중복)`);
+      document.getElementById('backupPreview').classList.remove('hidden');
+      document.getElementById('backupPreview').scrollIntoView({ block: 'nearest' });
+    }
+    function downloadText(name, text) {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })), a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    // ── ③ 자동 보존: 이 기기(IndexedDB)에 사본을 자동으로 보관 ──
+    const snapDb = () => new Promise((res, rej) => {
+      const r = indexedDB.open('app_snapshots_v1', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('snaps', { keyPath: 'id' }); r.result.createObjectStore('handles'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    const snapReq = async (store, mode, fn) => {
+      const db = await snapDb();
+      return new Promise((res, rej) => { const tx = db.transaction(store, mode); let req; try { req = fn(tx.objectStore(store)); } catch (e) { rej(e); return; } tx.oncomplete = () => res(req ? req.result : undefined); tx.onerror = tx.onabort = () => rej(tx.error); });
+    };
+    const snapList = () => snapReq('snaps', 'readonly', st => st.getAll()).then(a => (a || []).sort((x, y) => y.id - x.id));
+    const snapPut = rec => snapReq('snaps', 'readwrite', st => st.put(rec));
+    const snapDel = id => snapReq('snaps', 'readwrite', st => st.delete(id));
+    async function pruneSnapshots() {
+      const all = await snapList(), keep = new Set(), days = new Set();
+      all.slice(0, 30).forEach(s => keep.add(s.id));                                              // 최근 30개
+      all.forEach(s => { const d = formatDateString(new Date(s.at)); if (!days.has(d) && Date.now() - s.at < 45 * 86400000) { days.add(d); keep.add(s.id); } });   // 최근 45일은 하루에 하나씩
+      for (const s of all) if (!keep.has(s.id)) await snapDel(s.id);
+    }
+    async function takeSnapshot(reason, force) {
+      try {
+        const data = currentBackupData(), h = hashStr(JSON.stringify(data)), meta = bkGet('app_snap_meta', {});
+        if (!force && meta.hash === h) return false;                                              // 바뀐 게 없으면 새로 만들지 않음
+        const json = buildBackupJson(), now = Date.now();
+        await snapPut({ id: now, at: now, reason, hash: h, size: json.length, counts: backupCountsText(data), json });
+        bkSet('app_snap_meta', { hash: h, at: now });
+        await pruneSnapshots();
+        return true;
+      } catch (e) { console.warn('자동 보존 실패', e); return false; }
+    }
+    async function renderSnapshotList() {
+      const box = document.getElementById('snapList');
+      if (!box) return;
+      const list = await snapList().catch(() => []);
+      box.innerHTML = list.length ? list.slice(0, 10).map(s => `
+        <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+          <div class="min-w-0"><div class="font-semibold text-slate-700">${new Date(s.at).toLocaleString('ko-KR')} <span class="text-slate-400 font-normal">· ${escapeHtml(s.reason)}</span></div><div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.counts)}</div></div>
+          <div class="flex gap-1 flex-shrink-0"><button onclick="restoreSnapshot(${s.id})" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-semibold">복원</button><button onclick="deleteSnapshot(${s.id})" class="px-2 py-1 rounded-md text-slate-400 hover:text-red-500">삭제</button></div>
+        </div>`).join('') + (list.length > 10 ? `<p class="text-[10px] text-slate-400">오래된 ${list.length - 10}개는 숨겨져 있어요 (자동으로 정리돼요)</p>` : '')
+        : '<p class="text-slate-400">아직 자동 보존본이 없어요.</p>';
+    }
+    async function restoreSnapshot(id) {
+      const rec = (await snapList()).find(s => s.id === id);
+      if (!rec) return;
+      await previewBackupText(rec.json, `자동 보존본 · ${new Date(rec.at).toLocaleString('ko-KR')}`);
+    }
+    async function deleteSnapshot(id) { await snapDel(id).catch(() => {}); renderSnapshotList(); }
+    async function snapshotNowManual() { const ok = await takeSnapshot('직접 보존', true); showToast(ok ? '보존했어요' : '보존하지 못했어요', ok ? '자동 보존 목록에 추가됐어요.' : '브라우저 저장 공간을 확인해 주세요.'); renderSnapshotList(); }
+
+    // ── ④ 매일 PC 다운로드 (+ Chrome/Edge는 폴더를 정하면 조용히 저장) ──
+    const dirHandleGet = async () => { try { return await snapReq('handles', 'readonly', st => st.get('dir')); } catch (e) { return null; } };
+    async function dirHandle() { return dirHandleGet(); }
+    async function runDailyDownload(force) {
+      const st = bkGet('app_daily_dl', { on: false });
+      if (!force && (!st.on || st.last === todayStr())) return false;
+      try {
+        const text = await buildBackupJsonWithImages(), name = `scheduler-backup-${todayStr()}.json`;
+        let how = '다운로드 폴더';
+        const dir = await dirHandle();
+        let saved = false;
+        if (dir) {
+          try {
+            if (await dir.queryPermission({ mode: 'readwrite' }) === 'granted') {
+              const fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable();
+              await w.write(text); await w.close(); how = `'${dir.name}' 폴더`; saved = true;
+            }
+          } catch (e) { console.warn('폴더 저장 실패', e); }
+        }
+        if (!saved) { downloadText(name, text); if (dir) how += ' (폴더 권한이 필요해서 일반 다운로드로 저장했어요)'; }
+        bkSet('app_daily_dl', { ...st, last: todayStr() });
+        markBackupDone();
+        showToast('오늘 백업 파일을 저장했어요', `${name} → ${how}`);
+        renderDailyDlStatus();
+        return true;
+      } catch (e) { console.warn(e); showToast('자동 다운로드에 실패했어요', '백업 창의 "지금 받기"로 직접 받아 주세요.'); return false; }
+    }
+    async function renderDailyDlStatus() {
+      const st = bkGet('app_daily_dl', { on: false }), tg = document.getElementById('dailyDlToggle');
+      if (!tg) return;
+      tg.checked = !!st.on;
+      const dir = await dirHandle(), canPick = typeof window.showDirectoryPicker === 'function';
+      document.getElementById('dailyDlFolderBtn').classList.toggle('hidden', !canPick);
+      let perm = 'none';
+      if (dir) { try { perm = await dir.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'denied'; } }
+      document.getElementById('dailyDlRegrantBtn').classList.toggle('hidden', !(dir && perm !== 'granted'));
+      document.getElementById('dailyDlStatus').textContent = (st.on ? '켜져 있어요' : '꺼져 있어요') + (st.last ? ` · 마지막 저장: ${st.last}` : '') + (dir ? ` · 폴더: ${dir.name}${perm === 'granted' ? '' : ' (권한 다시 허용 필요)'}` : (canPick ? ' · 폴더를 정하면 그 폴더에 조용히 저장돼요' : ''));
+    }
+    async function toggleDailyDl(on) { bkSet('app_daily_dl', { ...bkGet('app_daily_dl', {}), on }); if (on) await runDailyDownload(true); renderDailyDlStatus(); }
+    async function pickBackupFolder() {
+      try { const h = await window.showDirectoryPicker({ mode: 'readwrite' }); await snapReq('handles', 'readwrite', st => st.put(h, 'dir')); showToast('폴더를 정했어요', h.name); }
+      catch (e) { if (e && e.name !== 'AbortError') uiAlert('폴더를 정하지 못했어요.'); }
+      renderDailyDlStatus();
+    }
+    async function regrantBackupFolder() {
+      const dir = await dirHandle();
+      try { if (dir) await dir.requestPermission({ mode: 'readwrite' }); } catch (e) {}
+      await runDailyDownload(true);
+    }
+
+    // ── ⑤ Supabase 클라우드 백업 (실시간 동기화 데이터와는 별도 보관) ──
+    const cbPad = n => String(n).padStart(2, '0');
+    async function pruneCloudBackups() {
+      const cb = window.cloudBackup, files = (await cb.list()).filter(f => /^(backup|manual)-.*\.json$/.test(f.name))
+        .sort((a, b) => String(b.created_at || b.name).localeCompare(String(a.created_at || a.name)));
+      const old = files.slice(30).map(f => f.name);                                              // 최근 30개만 남김
+      if (old.length) await cb.remove(old);
+    }
+    async function cloudBackupNow(manual) {
+      const cb = window.cloudBackup;
+      if (!cb || !cb.ready()) { if (manual) uiAlert('로그인한 상태에서만 클라우드 백업을 할 수 있어요.'); return false; }
+      try {
+        const n = new Date(), name = manual ? `manual-${formatDateString(n)}-${cbPad(n.getHours())}${cbPad(n.getMinutes())}.json` : `backup-${formatDateString(n)}.json`;
+        await cb.upload(name, buildBackupJson());                                                // 사진은 별도 저장소(protocol-images)에 있어서 글 데이터만 백업
+        bkSet('app_cloud_bk', { ...bkGet('app_cloud_bk', {}), last: todayStr(), at: Date.now() });
+        try { await pruneCloudBackups(); } catch (e) { console.warn('오래된 백업 정리 실패', e); }
+        if (manual) showToast('클라우드 백업을 만들었어요', name);
+        renderCloudBackupList();
+        return true;
+      } catch (e) {
+        console.warn(e);
+        if (manual) uiAlert('클라우드 백업에 실패했어요.\nSupabase에서 supabase_update_backups.sql을 한 번 실행했는지 확인해 주세요.');
+        return false;
+      }
+    }
+    window.runCloudBackupIfDue = () => { const st = bkGet('app_cloud_bk', {}); if (st.on !== false && st.last !== todayStr()) cloudBackupNow(false); };
+    async function renderCloudBackupList() {
+      const box = document.getElementById('cloudBkList'), stEl = document.getElementById('cloudBkStatus'), tg = document.getElementById('cloudBkToggle');
+      if (!box) return;
+      const st = bkGet('app_cloud_bk', {});
+      tg.checked = st.on !== false;
+      const cb = window.cloudBackup;
+      if (!cb || !cb.ready()) { stEl.textContent = '로그인하면 사용할 수 있어요 (오프라인이거나 로그아웃 상태)'; box.innerHTML = ''; return; }
+      stEl.textContent = st.at ? `마지막 클라우드 백업: ${new Date(st.at).toLocaleString('ko-KR')}` : '아직 클라우드 백업이 없어요';
+      try {
+        const files = (await cb.list()).filter(f => /^(backup|manual)-.*\.json$/.test(f.name)).sort((a, b) => String(b.created_at || b.name).localeCompare(String(a.created_at || a.name)));
+        box.innerHTML = files.length ? files.slice(0, 12).map(f => `
+          <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+            <div class="min-w-0"><div class="font-semibold text-slate-700 truncate">${escapeHtml(f.name)}</div><div class="text-[10px] text-slate-400">${f.created_at ? new Date(f.created_at).toLocaleString('ko-KR') : ''}</div></div>
+            <div class="flex gap-1 flex-shrink-0"><button data-name="${escapeHtml(f.name)}" onclick="restoreCloudBackup(this.dataset.name)" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 font-semibold">복원</button><button data-name="${escapeHtml(f.name)}" onclick="deleteCloudBackup(this.dataset.name)" class="px-2 py-1 rounded-md text-slate-400 hover:text-red-500">삭제</button></div>
+          </div>`).join('') : '<p class="text-slate-400">아직 클라우드 백업이 없어요.</p>';
+      } catch (e) { box.innerHTML = '<p class="text-amber-600">목록을 불러오지 못했어요. supabase_update_backups.sql을 실행했는지 확인해 주세요.</p>'; }
+    }
+    async function restoreCloudBackup(name) {
+      try { await previewBackupText(await window.cloudBackup.download(name), `클라우드 백업 · ${name}`); }
+      catch (e) { uiAlert('백업을 내려받지 못했어요.'); }
+    }
+    async function deleteCloudBackup(name) {
+      if (!await uiConfirm(`클라우드 백업 '${name}'을 삭제할까요?`)) return;
+      try { await window.cloudBackup.remove([name]); } catch (e) { uiAlert('삭제하지 못했어요.'); }
+      renderCloudBackupList();
+    }
+    function toggleCloudBackup(on) { bkSet('app_cloud_bk', { ...bkGet('app_cloud_bk', {}), on }); }
+
+    function renderBackupExtras() { renderSnapshotList(); renderDailyDlStatus(); renderCloudBackupList(); }
+
+    // 시작할 때: 동기화가 값을 바꾸기 전에 먼저 한 번 보존하고, 이후 주기적으로 / 화면을 떠날 때 보존
+    window.addEventListener('load', () => {
+      takeSnapshot('시작할 때', false);
+      setTimeout(() => runDailyDownload(false), 4000);
+      setInterval(() => { if (Date.now() - (bkGet('app_snap_meta', {}).at || 0) >= 10 * 60000) takeSnapshot('자동', false); }, 5 * 60000);
+      setInterval(() => { runDailyDownload(false); if (window.runCloudBackupIfDue) window.runCloudBackupIfDue(); }, 60 * 60000);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) takeSnapshot('자동', false); else { runDailyDownload(false); if (window.runCloudBackupIfDue) window.runCloudBackupIfDue(); } });
+      window.addEventListener('online', () => { if (window.runCloudBackupIfDue) setTimeout(window.runCloudBackupIfDue, 2000); });
+    });
+
     function openBackupModal() {
       cancelBackupImport();
       refreshBackupUI();
+      renderBackupExtras();
       document.getElementById('backupModal').classList.remove('hidden');
     }
     function closeBackupModal() {
@@ -6513,6 +6828,14 @@
       upload: async (id, blob, type) => { const { error } = await sb.storage.from('protocol-images').upload(`${user.id}/${id}`, blob, { contentType: type, upsert: true }); if (error) throw error; },
       download: async id => { const { data, error } = await sb.storage.from('protocol-images').download(`${user.id}/${id}`); return error ? null : data; },
     };
+    // 클라우드 백업: 동기화 테이블(app_items)과 완전히 별개인 비공개 저장소 'app-backups' 의 내 폴더에 파일로 보관
+    window.cloudBackup = {
+      ready: () => !!(sb && user && navigator.onLine),
+      upload: async (name, text) => { const { error } = await sb.storage.from('app-backups').upload(`${user.id}/${name}`, new Blob([text], { type: 'application/json' }), { contentType: 'application/json', upsert: true }); if (error) throw error; },
+      list: async () => { const { data, error } = await sb.storage.from('app-backups').list(user.id, { limit: 200, sortBy: { column: 'created_at', order: 'desc' } }); if (error) throw error; return data || []; },
+      download: async name => { const { data, error } = await sb.storage.from('app-backups').download(`${user.id}/${name}`); if (error) throw error; return await data.text(); },
+      remove: async names => { const { error } = await sb.storage.from('app-backups').remove(names.map(n => `${user.id}/${n}`)); if (error) throw error; },
+    };
     window.syncVerify = () => verify(false);
     window.syncNow = async () => { await pull().catch(() => {}); await flush(); };
     window.syncDeleteLegacy = async () => {
@@ -6538,7 +6861,7 @@
 
     function onSession(session) {
       const u = session && session.user;
-      if (u && (!user || user.id !== u.id)) { user = u; started = true; setStatus('sync'); begin().finally(() => { if (window.uploadPendingImages) window.uploadPendingImages(); }); }
+      if (u && (!user || user.id !== u.id)) { user = u; started = true; setStatus('sync'); begin().finally(() => { if (window.uploadPendingImages) window.uploadPendingImages(); if (window.runCloudBackupIfDue) setTimeout(window.runCloudBackupIfDue, 3000); }); }
       else if (!u && user) { user = null; started = false; if (chan) { sb.removeChannel(chan); chan = null; } setStatus('off'); }
       else if (!u) { user = null; setStatus('off'); if (!sessionStorage.getItem('syncAsked')) { sessionStorage.setItem('syncAsked', '1'); openSyncModal(); } }
       updUI();
