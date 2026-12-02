@@ -381,11 +381,14 @@
             <div class="hidden md:flex items-center gap-1.5 bg-[#f8fafc] px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
               <span class="font-bold text-slate-600"><i class="fa-solid fa-clock-rotate-left mr-1"></i>시작 시간:</span>
               <select id="timeJumpSelect" onchange="scrollToSelectedHour(this.value)" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none font-bold text-slate-700 cursor-pointer">
+                <option value="0">00:00</option>
+                <option value="3">03:00</option>
                 <option value="6">06:00</option>
                 <option value="9" selected>09:00 (추천)</option>
                 <option value="12">12:00</option>
                 <option value="15">15:00</option>
                 <option value="18">18:00</option>
+                <option value="21">21:00</option>
               </select>
             </div>
 
@@ -1490,8 +1493,8 @@
       { name: '파스텔 분홍', hex: '#ffc6ff' }
     ];
 
-    const START_HOUR = 6;
-    const END_HOUR = 23;
+    const START_HOUR = 0;
+    const END_HOUR = 24;
 
     // 한국 공휴일
     // 음력 공휴일(설날·부처님오신날·추석)과 선거일은 해마다 날짜가 달라서 HOLIDAYS_BY_YEAR에 연도별로 추가해야 합니다.
@@ -2516,11 +2519,11 @@
         const isToday = (dateStr === formatDateString(new Date()));
         const holidayName = getKoreanHolidayName(d.getFullYear(), d.getMonth() + 1, d.getDate());
         const daySchedules = state.schedules.filter(s => dateStr >= s.startDate && dateStr <= s.endDate);
-        const byOrd = (a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9);   // 직접 정한 순서(ord)가 있으면 그 순서, 없으면 등록 순서
+        const byOrd = (a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9);
         const multiDayDaySchedules = daySchedules.filter(s => s.startHour === undefined).sort(byOrd);
         const incompleteCount = getIncompleteCarryItems(dateStr).length;
         const canCarry = incompleteCount > 0 && dateStr <= formatDateString(new Date());
-        const timeSchedules = daySchedules.filter(s => s.startHour !== undefined).sort(byOrd);
+        const timeSchedules = daySchedules.filter(s => s.startHour !== undefined).sort((a, b) => ((a.startHour ?? 0) * 60 + (a.startMin || 0)) - ((b.startHour ?? 0) * 60 + (b.startMin || 0)) || ((a.endHour ?? 0) * 60 + (a.endMin || 0)) - ((b.endHour ?? 0) * 60 + (b.endMin || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'ko'));
 
         // 종일/다일 일정은 오전/오후 구역에 넣지 않고 요일 밑에 따로 표시
         const amSchedules = timeSchedules.filter(s => s.startHour < 12);
@@ -2779,13 +2782,28 @@
 
     function dropToSpecificDate(e, targetDateStr, section) {
       e.preventDefault();
-      if (!draggedScheduleId) return;
-      const sched = state.schedules.find(s => s.id === draggedScheduleId);
-      if (sched && sched.startHour !== undefined) {
-        sched.startDate = targetDateStr;
-        sched.endDate = targetDateStr;
-        if (section === 'am' && sched.startHour >= 12) { sched.startHour = 9; sched.startMin = 0; sched.endHour = 10; sched.endMin = 0; }
-        else if (section === 'pm' && sched.startHour < 12) { sched.startHour = 13; sched.startMin = 0; sched.endHour = 14; sched.endMin = 0; }
+      const id = draggedScheduleId || e.dataTransfer?.getData('text/plain');
+      if (!id) return;
+      const sched = state.schedules.find(s => s.id === id);
+      if (sched) {
+        const daySpan = Math.max(0, daysBetweenStr(sched.startDate, sched.endDate));
+        if (sched.startHour === undefined) {
+          // 종일·다일 일정도 기간을 유지한 채 다른 날짜로 이동
+          sched.startDate = targetDateStr;
+          sched.endDate = addDaysStr(targetDateStr, daySpan);
+        } else {
+          const duration = Math.max(15, (sched.endHour * 60 + (sched.endMin || 0)) - (sched.startHour * 60 + (sched.startMin || 0)));
+          let newStart = sched.startHour * 60 + (sched.startMin || 0);
+          if (section === 'am' && newStart >= 12 * 60) newStart = 9 * 60;
+          else if (section === 'pm' && newStart < 12 * 60) newStart = 13 * 60;
+          const newEnd = Math.min(24 * 60 - 1, newStart + duration);
+          sched.startDate = targetDateStr;
+          sched.endDate = targetDateStr;
+          sched.startHour = Math.floor(newStart / 60);
+          sched.startMin = newStart % 60;
+          sched.endHour = Math.floor(newEnd / 60);
+          sched.endMin = newEnd % 60;
+        }
         saveLocalStorage();
         renderAll();
       }
@@ -3879,12 +3897,12 @@
       }
     }
 
-    // 종료 시간이 시작 시간보다 앞이거나 같으면 시작 시간 기준 1시간 뒤로 자동 설정 (자정을 넘기면 23:59)
+    // 종료 시간이 시작 시간보다 앞이거나 같으면 시작 시간 기준 1시간 뒤로 자동 설정 (최대 24:00)
     function fixEndTime() {
       const g = id => parseInt(document.getElementById(id).value);
       const st = g('schedStartHour') * 60 + g('schedStartMin'), en = g('schedEndHour') * 60 + g('schedEndMin');
       if (isNaN(st) || isNaN(en) || en > st) return;
-      const ne = Math.min(st + 60, 23 * 60 + 59);
+      const ne = Math.min(st + 60, 24 * 60);
       if (ne <= st) return;
       const endMinSel = document.getElementById('schedEndMin');
       if (![...endMinSel.options].some(o => parseInt(o.value) === ne % 60)) setMinuteMode(true);   // 30분 단위 목록에 없는 분이면 1분 단위로 전환
@@ -3896,7 +3914,7 @@
     function onStartTimeChange() {
       if (document.getElementById('schedEditId').value) { fixEndTime(); return; }
       const g = id => parseInt(document.getElementById(id).value);
-      const st = g('schedStartHour') * 60 + g('schedStartMin'), ne = Math.min(st + 60, 23 * 60 + 59);
+      const st = g('schedStartHour') * 60 + g('schedStartMin'), ne = Math.min(st + 60, 24 * 60);
       if (isNaN(st) || ne <= st) return;
       if (![...document.getElementById('schedEndMin').options].some(o => parseInt(o.value) === ne % 60)) setMinuteMode(true);
       document.getElementById('schedEndHour').value = Math.floor(ne / 60);
@@ -3912,10 +3930,11 @@
       startH.innerHTML = ''; endH.innerHTML = '';
       startM.innerHTML = ''; endM.innerHTML = '';
 
-      for (let h = START_HOUR; h <= END_HOUR; h++) {
-        const optH = `<option value="${h}">${String(h).padStart(2, '0')}시</option>`;
-        startH.innerHTML += optH;
-        endH.innerHTML += optH;
+      for (let h = START_HOUR; h < 24; h++) {
+        startH.innerHTML += `<option value="${h}">${String(h).padStart(2, '0')}시</option>`;
+      }
+      for (let h = START_HOUR; h <= 24; h++) {
+        endH.innerHTML += `<option value="${h}">${String(h).padStart(2, '0')}시</option>`;
       }
 
       for (let m = 0; m < 60; m += 30) {
@@ -3983,8 +4002,8 @@
         let startTotal = (startHour === null || startMin === null)
           ? (now.getHours() * 60 + now.getMinutes())
           : (startHour * 60 + startMin);
-        // 시간 선택 범위(06:00~23:59)에 맞춰 기본 시작 시각을 보정
-        startTotal = Math.max(6 * 60, Math.min(22 * 60 + 59, startTotal));
+        // 하루 전체(00:00~23:59)를 일정 시작 시간으로 허용
+        startTotal = Math.max(0, Math.min(23 * 60 + 59, startTotal));
         const fine = !!state.settings.fineMinutes || (startMin !== null && startMin % 30 !== 0) || (endMin !== null && endMin % 30 !== 0);
         if (!fine && (startHour === null || startMin === null)) startTotal = Math.floor(startTotal / 30) * 30;   // 현재 시각이 속한 30분 칸에서 시작
         const durationEnd = startTotal + 60;
@@ -4028,7 +4047,7 @@
         document.getElementById('schedCheckableInput').checked = false;   // 시간 일정은 원래 체크 가능하므로 할 일 표시는 해제   // 시간 일정으로 바꿀 때 시작/종료가 비어 있거나 같으면 기본값(9:00~10:00)
         const g = id => parseInt(document.getElementById(id).value);
         if (!(g('schedEndHour') * 60 + g('schedEndMin') > g('schedStartHour') * 60 + g('schedStartMin'))) {
-          const n = new Date(), st = Math.max(6 * 60, Math.min(22 * 60 + 59, Math.floor((n.getHours() * 60 + n.getMinutes()) / 30) * 30));
+          const n = new Date(), st = Math.max(0, Math.min(23 * 60, Math.floor((n.getHours() * 60 + n.getMinutes()) / 30) * 30));
           document.getElementById('schedStartHour').value = Math.floor(st / 60); document.getElementById('schedStartMin').value = st % 60;
           document.getElementById('schedEndHour').value = Math.floor((st + 60) / 60); document.getElementById('schedEndMin').value = (st + 60) % 60;
         }
@@ -4143,7 +4162,7 @@
       if (!isTimeHidden) {
         const startTotal = (startHour * 60) + startMin;
         const endTotal = (endHour * 60) + endMin;
-        if (startTotal >= endTotal) { fixEndTime(); if (startTotal >= 23 * 60 + 59) { uiAlert('시작 시간을 23:59보다 이르게 설정해 주세요.'); return; } return handleSaveSchedule(e); }   // 종료가 앞서면 시작+1시간으로 자동 맞춘 뒤 저장
+        if (startTotal >= endTotal) { fixEndTime(); if (startTotal >= 24 * 60 - 1) { uiAlert('시작 시간을 24:00보다 이르게 설정해 주세요.'); return; } return handleSaveSchedule(e); }   // 종료가 앞서면 시작+1시간으로 자동 맞춘 뒤 저장
       }
 
       const subTitles = [...document.querySelectorAll('.sub-task-val')].map(i => i.value.trim()).filter(Boolean);
@@ -6040,8 +6059,9 @@
       if (!s || typeof s !== 'object' || !isSafeId(s.id) || typeof s.title !== 'string') return null;
       if (!BACKUP_DATE_RE.test(s.startDate) || !BACKUP_DATE_RE.test(s.endDate) || s.startDate > s.endDate) return null;
       const timed = s.startHour !== undefined || s.endHour !== undefined;
-      if (timed && !(isInt(s.startHour, 0, 23) && isInt(s.endHour, 0, 23)
-          && (s.startMin === undefined || isInt(s.startMin, 0, 59)) && (s.endMin === undefined || isInt(s.endMin, 0, 59)))) return null;
+      if (timed && !(isInt(s.startHour, 0, 23) && isInt(s.endHour, 0, 24)
+          && (s.startMin === undefined || isInt(s.startMin, 0, 59)) && (s.endMin === undefined || isInt(s.endMin, 0, 59))
+          && !(s.endHour === 24 && (s.endMin || 0) !== 0))) return null;
       const out = { ...s };
       out.color = BACKUP_COLOR_RE.test(s.color) ? s.color : '#fde047';
       out.completed = !!s.completed;
