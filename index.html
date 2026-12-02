@@ -2523,7 +2523,7 @@
         const multiDayDaySchedules = daySchedules.filter(s => s.startHour === undefined).sort(byOrd);
         const incompleteCount = getIncompleteCarryItems(dateStr).length;
         const canCarry = incompleteCount > 0 && dateStr <= formatDateString(new Date());
-        const timeSchedules = daySchedules.filter(s => s.startHour !== undefined).sort((a, b) => ((a.startHour ?? 0) * 60 + (a.startMin || 0)) - ((b.startHour ?? 0) * 60 + (b.startMin || 0)) || ((a.endHour ?? 0) * 60 + (a.endMin || 0)) - ((b.endHour ?? 0) * 60 + (b.endMin || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'ko'));
+        const timeSchedules = daySchedules.filter(s => s.startHour !== undefined).sort((a, b) => { const ta = (a.startHour ?? 0) * 60 + (a.startMin || 0), tb = (b.startHour ?? 0) * 60 + (b.startMin || 0); const oa = Number.isFinite(a.ord) ? a.ord : null, ob = Number.isFinite(b.ord) ? b.ord : null; if (oa !== null && ob !== null && a._manualOrder && b._manualOrder) return oa - ob; return ta - tb || ((a.endHour ?? 0) * 60 + (a.endMin || 0)) - ((b.endHour ?? 0) * 60 + (b.endMin || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'ko'); });
 
         // 종일/다일 일정은 오전/오후 구역에 넣지 않고 요일 밑에 따로 표시
         const amSchedules = timeSchedules.filter(s => s.startHour < 12);
@@ -2569,7 +2569,7 @@
           </div>` : ''}
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="bg-amber-50/40 border border-amber-200/60 rounded-xl p-3.5">
+            <div class="bg-amber-50/40 border border-amber-200/60 rounded-xl p-3.5" ondragover="allowDrop(event)" ondrop="dropToSpecificDate(event, '${dateStr}', 'am')">
               <div class="flex items-center justify-between border-b border-amber-200/80 pb-2 mb-3">
                 <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700"><i class="fa-solid fa-sun text-amber-500"></i> 오전 (AM)</div>
                 <span class="text-[10px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full">${amSchedules.length}개</span>
@@ -2584,7 +2584,7 @@
               </div>
             </div>
 
-            <div class="bg-indigo-50/40 border border-indigo-200/60 rounded-xl p-3.5">
+            <div class="bg-indigo-50/40 border border-indigo-200/60 rounded-xl p-3.5" ondragover="allowDrop(event)" ondrop="dropToSpecificDate(event, '${dateStr}', 'pm')">
               <div class="flex items-center justify-between border-b border-indigo-200/80 pb-2 mb-3">
                 <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700"><i class="fa-solid fa-moon text-indigo-500"></i> 오후 (PM)</div>
                 <span class="text-[10px] bg-indigo-100 text-indigo-800 font-bold px-2 py-0.5 rounded-full">${pmSchedules.length}개</span>
@@ -2636,7 +2636,7 @@
              class="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs space-y-2 hover:shadow-md hover:border-slate-400 transition cursor-pointer">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 flex-1 min-w-0">
-              <span onpointerdown="startReorder(event, this)" onclick="event.stopPropagation()" title="끌어서 순서 바꾸기" class="text-slate-300 hover:text-slate-500 cursor-grab select-none flex-shrink-0 flex items-center justify-center" style="touch-action:none;min-width:14px;min-height:22px"><i class="fa-solid fa-grip-vertical text-[11px]"></i></span>
+              <span onpointerdown="startReorder(event, this, 'card')" onclick="event.stopPropagation()" title="같은 구역 안에서 순서 변경 (카드 바깥쪽을 끌면 날짜·오전·오후 이동)" class="text-slate-300 hover:text-slate-500 cursor-grab select-none flex-shrink-0 flex items-center justify-center" style="touch-action:none;min-width:18px;min-height:28px"><i class="fa-solid fa-grip-vertical text-[11px]"></i></span>
               ${leftControlHtml}
               <div class="min-w-0">
                 <div class="flex items-start gap-1.5">
@@ -2736,7 +2736,7 @@
       if (now.every((c, i) => c === before[i])) return;                 // 순서가 안 바뀌었으면 저장 안 함
       if (kind === 'row' || kind === 'print') return;                   // 등록 창·인쇄 창: 저장할 때 / 인쇄할 때 화면 순서대로 반영됨
       if (kind === 'card') {
-        now.map(c => c.dataset.cardId).filter(Boolean).forEach((id, i) => { const sc = state.schedules.find(x => x.id === id); if (sc) sc.ord = i; });
+        now.map(c => c.dataset.cardId).filter(Boolean).forEach((id, i) => { const sc = state.schedules.find(x => x.id === id); if (sc) { sc.ord = i; sc._manualOrder = true; } });
       } else {
         const sc = state.schedules.find(x => x.id === list.dataset.subList);
         if (!sc) return;
@@ -2784,6 +2784,7 @@
       e.preventDefault();
       const id = draggedScheduleId || e.dataTransfer?.getData('text/plain');
       if (!id) return;
+      e.stopPropagation();
       const sched = state.schedules.find(s => s.id === id);
       if (sched) {
         const daySpan = Math.max(0, daysBetweenStr(sched.startDate, sched.endDate));
@@ -2796,9 +2797,10 @@
           let newStart = sched.startHour * 60 + (sched.startMin || 0);
           if (section === 'am' && newStart >= 12 * 60) newStart = 9 * 60;
           else if (section === 'pm' && newStart < 12 * 60) newStart = 13 * 60;
-          const newEnd = Math.min(24 * 60 - 1, newStart + duration);
+          const newEnd = Math.min(24 * 60, newStart + duration);
           sched.startDate = targetDateStr;
           sched.endDate = targetDateStr;
+          sched._manualOrder = false;
           sched.startHour = Math.floor(newStart / 60);
           sched.startMin = newStart % 60;
           sched.endHour = Math.floor(newEnd / 60);
